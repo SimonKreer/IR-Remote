@@ -19,13 +19,13 @@
 2. **Open Project**
    ```bash
    git clone https://github.com/SimonKreer/IR-Remote.git
-   cd IR-Remote
+   cd IR-Remote/software
    # Open the folder in VS Code
    ```
 
-3. **Select Board** (if not ESP32 DevKit)
+3. **Select Board** (if not the Heltec WiFi Kit 32)
    - Open `platformio.ini`
-   - Change `board = esp32doit-devkit-v1` to your board
+   - Change `board = heltec_wifi_kit_32` to your board
    - Save
 
 ### Build and Upload
@@ -50,31 +50,21 @@ pio device monitor
 ### File Structure
 
 ```
-src/
-  ├── main.cpp              # Main program
-  ├── config.h              # Configuration
-  ├── ir_receiver.h         # IR Receiver header
-  └── ir_sender.h           # IR Sender header
-
-include/
-  └── (external libraries)
-
-lib/
-  └── (local libraries)
-
-platformio.ini             # PlatformIO configuration
+software/
+  ├── platformio.ini         # board, libraries
+  └── src/main.cpp           # complete firmware
 ```
 
 ### GPIO Pin Assignment
 
-Verify your wiring against these pins (configurable in `src/config.h`):
+The pins are defined at the top of `src/main.cpp` and match the schematic:
 
-| Component | ESP32 Pin | Description |
-|-----------|-----------|----------|
-| IR Receiver (TSOP38238) | GPIO 35 | Input |
-| IR Transmitter (PWM) | GPIO 33 | Output |
-| GND | GND | Ground |
-| 5V | 5V | Power supply |
+| Component | ESP32 Pin |
+|-----------|-----------|
+| IR receiver (TSOP38238) | GPIO 17 |
+| IR transmitter (via 2N2222A) | GPIO 18 |
+| Buttons up / down / back / select | GPIO 32 / 33 / 27 / 14 |
+| OLED SDA / SCL / reset | GPIO 4 / 15 / 16 |
 
 ### Troubleshooting
 
@@ -92,13 +82,6 @@ Verify your wiring against these pins (configurable in `src/config.h`):
 - Try different USB port
 - Restart ESP32 board (disconnect briefly)
 - Check baud rate in `platformio.ini`
-
-### Next Steps
-
-1. Implement `ir_receiver.cpp` functions
-2. Implement `ir_sender.cpp` functions
-3. Test with your remote control
-4. Extend with additional features (e.g., storage, web interface)
 
 ### Further Resources
 
