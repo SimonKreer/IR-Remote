@@ -32,7 +32,7 @@ Received pulse lengths vary slightly from pulse to pulse. Before saving, the fir
 
 ![Schematic](images/schematic.png)
 
-The IR LED needs more current than an ESP32 pin can supply, so a transistor switches it from the 5 V rail. The receiver has its own RC filter (100 Ω and 100 nF) against noise on the supply. The calculations are in [Calculations_for_Schematic_Design.md](hardware/schaltplan/Calculations_for_Schematic_Design.md).
+The IR LED needs more current than an ESP32 pin can supply, so a transistor switches it from the 5 V rail. The receiver has its own RC filter (100 Ω and 100 nF) against noise on the supply. The calculations are in [Calculations.md](hardware/schematic/Calculations.md).
 
 | Function | GPIO |
 |---|---|
@@ -56,10 +56,10 @@ pio run -t upload
 | Document | Content |
 |---|---|
 | [Technical foundations](docs/Technical_Foundations_Universal_IR_Remote.md) | IR signals, transmitter, receiver, power supply |
-| [Circuit calculations](hardware/schaltplan/Calculations_for_Schematic_Design.md) | LED current, transistor, filter |
+| [Circuit calculations](hardware/schematic/Calculations.md) | LED current, transistor, filter |
 | [Developer guide](docs/README_DEVELOPMENT.md) | Setup, pins, troubleshooting |
-| [Schematic files](hardware/schaltplan/README.md) and [PCB files](hardware/pcb/README.md) | PDF, Gerber, STEP |
-| [Component list](hardware/Komponenten_Liste.xlsx) | All parts with supplier numbers |
+| [Schematic files](hardware/schematic/README.md) and [PCB files](hardware/pcb/README.md) | PDF, Gerber, STEP |
+| [Component list](hardware/Component_List.xlsx) | All parts with supplier numbers |
 | [Changelog](docs/CHANGELOG.md) | Version history |
 
 ## Author
