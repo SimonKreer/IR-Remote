@@ -394,6 +394,7 @@ void storage_load() {
             snprintf(key, sizeof(key), "c%u_hraw", c);   cmd.hasRaw = prefs.getBool(key, false);
             if (cmd.hasRaw) {
                 snprintf(key, sizeof(key), "c%u_rlen", c); cmd.rawLen = prefs.getUShort(key, 0);
+                if (cmd.rawLen > MAX_RAW_LEN) cmd.rawLen = MAX_RAW_LEN;
                 snprintf(key, sizeof(key), "c%u_rdat", c); prefs.getBytes(key, cmd.rawData, cmd.rawLen * sizeof(uint16_t));
             }
         }
@@ -413,19 +414,19 @@ void storage_save(uint8_t d) {
         const IRCommand& cmd = profiles[d].commands[c];
         char key[14];
 
-        prefs.putBool(key, cmd.isEmpty);
-        prefs.putString(key, cmd.name);
-        prefs.putUShort(key, cmd.frequency);
-        prefs.putBool(key, cmd.hasProtocol);
+        snprintf(key, sizeof(key), "c%u_empty", c); prefs.putBool(key, cmd.isEmpty);
+        snprintf(key, sizeof(key), "c%u_name", c);  prefs.putString(key, cmd.name);
+        snprintf(key, sizeof(key), "c%u_freq", c);  prefs.putUShort(key, cmd.frequency);
+        snprintf(key, sizeof(key), "c%u_hprot", c); prefs.putBool(key, cmd.hasProtocol);
         if (cmd.hasProtocol) {
-            prefs.putUInt(key, cmd.protocol);
-            prefs.putULong64(key, cmd.value);
-            prefs.putUShort(key, cmd.bits);
+            snprintf(key, sizeof(key), "c%u_prot", c);  prefs.putUInt(key, cmd.protocol);
+            snprintf(key, sizeof(key), "c%u_val", c);   prefs.putULong64(key, cmd.value);
+            snprintf(key, sizeof(key), "c%u_bits", c);  prefs.putUShort(key, cmd.bits);
         }
-        prefs.putBool(key, cmd.hasRaw);
+        snprintf(key, sizeof(key), "c%u_hraw", c);  prefs.putBool(key, cmd.hasRaw);
         if (cmd.hasRaw) {
-            prefs.putUShort(key, cmd.rawLen);
-            prefs.putBytes(key, cmd.rawData, cmd.rawLen * sizeof(uint16_t));
+            snprintf(key, sizeof(key), "c%u_rlen", c);  prefs.putUShort(key, cmd.rawLen);
+            snprintf(key, sizeof(key), "c%u_rdat", c);  prefs.putBytes(key, cmd.rawData, cmd.rawLen * sizeof(uint16_t));
         }
     }
     prefs.end();
