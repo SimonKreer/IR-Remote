@@ -4,19 +4,19 @@ This folder contains all PCB design files and documentation.
 
 ## Files
 
-### Ir_Fernbedienung_PCB.stp
+### IR_Remote_PCB.stp
 STEP 3D model of the PCB design
 - Format: STEP (for CAD programs)
 - Shows the 3D geometry of the board
 - Useful for enclosure design
 
-### Ir_Fernbedienung_Gerber.zip
+### IR_Remote_Gerber.zip
 Gerber files for PCB manufacturing
 - Format: Gerber RS-274X
 - Contains all layers (copper, masks, assembly)
 - Ready to send to PCB manufacturer
 
-### Ir_Fernbedienung_routing.pdf
+### IR_Remote_Routing.pdf
 Routing diagram of the board
 - Shows wiring on the board
 - Useful for checking signal integrity
