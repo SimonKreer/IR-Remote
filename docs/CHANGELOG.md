@@ -13,6 +13,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - README with pictures
 
 ### Fixed
+- Learned signals are kept after a restart
 - Pin table, LED current and filter calculation now match schematic and firmware
 
 ---
