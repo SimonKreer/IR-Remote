@@ -15,7 +15,7 @@ Documentation of technical calculations.
 - Documents saturation of 2N2222A transistor.
 - Explains filtering for TSOP38238 IR receiver.
 
-### Datasheets (Reference)
-- **2N2222A_datasheet_Makiert.pdf**: Specifications of the NPN transistor.
-- **TSAL6200-Ir-led-datasheet-Makiert.pdf**: Specifications of the IR transmitter LED.
-- **TSOP38238-Ir-Receiver-datasheet-Makiert.pdf**: Specifications of the IR receiver module.
+### Datasheets
+- [TSAL6200](https://www.vishay.com/docs/81010/tsal6200.pdf): IR transmitter LED (Vishay)
+- [TSOP38238](https://www.vishay.com/docs/82491/tsop382.pdf): IR receiver module (Vishay)
+- 2N2222A: NPN transistor, LCSC part C41382602

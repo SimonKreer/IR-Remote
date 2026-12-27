@@ -68,4 +68,4 @@ Built by Simon Kreer. More projects are on my [GitHub profile](https://github.co
 
 ## License
 
-[MIT](LICENSE). Data sheets in `hardware/schaltplan` belong to their manufacturers and are not covered by it.
+[MIT](LICENSE)
