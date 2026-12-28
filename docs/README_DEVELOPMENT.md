@@ -6,7 +6,7 @@
 - **VS Code** or compatible IDE
 - **PlatformIO Extension** for VS Code
 - **Python 3.6+** (required by PlatformIO)
-- **ESP32 USB Drivers** (CH340 or CP2102, depending on board version)
+- **ESP32 USB Drivers** (CP2102 on module V2.1, other versions may differ)
 
 ### Installation
 
@@ -27,6 +27,7 @@
    - Open `platformio.ini`
    - Change `board = heltec_wifi_kit_32` to your board
    - Save
+   - The WiFi Kit 32 **V3** has a different chip (ESP32-S3) and different pins and does not fit this board
 
 ### Build and Upload
 
@@ -81,7 +82,7 @@ The pins are defined at the top of `src/main.cpp` and match the schematic:
 **Upload fails**
 - Try different USB port
 - Restart ESP32 board (disconnect briefly)
-- Check baud rate in `platformio.ini`
+- Set a lower `upload_speed` in `platformio.ini`
 
 ### Further Resources
 
