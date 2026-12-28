@@ -64,7 +64,7 @@ software/
 pio test -e native
 ```
 
-The tests cover the clean-up of raw signals, the storage format, the check of received signals and the button debouncing. They use generated signals, not recordings, and need a C++ compiler on the PC. The firmware as a whole has **not been tested on the device yet**.
+The tests cover the clean-up of raw signals, the storage format, the check of received signals and the button debouncing. They use generated signals, not recordings, and need a C++ compiler on the PC. The firmware as a whole has **not been tested on the device yet**, see [Device_Test.md](Device_Test.md).
 
 ### GPIO Pin Assignment
 
