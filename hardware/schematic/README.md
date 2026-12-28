@@ -21,4 +21,4 @@ Documentation of technical calculations.
 - [TSOP38238](https://www.vishay.com/docs/82491/tsop382.pdf): IR receiver module (Vishay)
 - [2N2222A](https://pf.unikeyic.com/datasheet/c0/fb/11b9/c0fb11b92505fc039e4b3df3da3aa2d5.pdf): NPN transistor (YFW), LCSC part C41382602
 - [ZX-QC66-7.5TP](https://www.lcsc.com/datasheet/lcsc_datasheet_2307241150_Megastar-ZX-QC66-7-5TP_C7470157.pdf): push button (Megastar)
-- [WiFi Kit 32](https://resource.heltec.cn/download/WiFi_Kit_32/): pinouts and schematics of all module versions (Heltec)
+- [WiFi Kit 32](https://resource.heltec.cn/download/WiFi_Kit_32/): pinouts and schematics of versions V1, V2 and V2.1 (Heltec)

@@ -61,20 +61,21 @@ This was a beginner project. A later review of the schematic, netlist, data shee
 | Error | Effect | Fix |
 |---|---|---|
 | **Buttons:** GPIO and GND are on pins 1 and 2, which are [connected inside the switch](https://www.lcsc.com/datasheet/lcsc_datasheet_2307241150_Megastar-ZX-QC66-7-5TP_C7470157.pdf) | Every button always reads "pressed" | GND to pin 3 or 4 instead of pin 2 |
-| **Module pin 4 (right side)** is tied to GND | Correct for the WiFi Kit 32 [V1](https://resource.heltec.cn/download/WiFi_Kit_32/WIFI%20Kit%2032_pinoutDiagram_V1.pdf). On [V2](https://resource.heltec.cn/download/WiFi_Kit_32/WIFI_Kit_32_pinoutDiagram_V2.pdf) and V2.1 it is Vext, which supplies the display on V2.1 | Leave the pin unconnected. On V2.1 the firmware must also switch Vext on (GPIO 21 low), but never while the pin is tied to GND: that would short the 3.3 V supply |
+| **Module pin 4 (right side)** is tied to GND | Correct for the WiFi Kit 32 [V1](https://resource.heltec.cn/download/WiFi_Kit_32/WIFI%20Kit%2032_pinoutDiagram_V1.pdf). On [V2](https://resource.heltec.cn/download/WiFi_Kit_32/WIFI_Kit_32_pinoutDiagram_V2.pdf) and V2.1 it is Vext, which supplies the display | Leave the pin unconnected. On V2 and V2.1 the firmware must also switch Vext on (GPIO 21 low), but never while the pin is tied to GND: that would short the 3.3 V supply |
 | **IR receiver:** C2 and C3 are in front of R6, so there is no capacitor at the receiver's supply pin | The planned noise filter does not work | Ceramic capacitor directly between VS and GND of the TSOP38238, for example 4.7 µF |
-| **R2** is 37 Ω, not a standard E24 value, in size 0603 (typically 100 mW) | Enough for sending (about 44 mW average), but overloaded if the LED stayed on (322 mW) | 39 Ω in a larger size |
-| **IR LED** runs from the 5 V pin | On module V2.1 that pin is only supplied by USB, so no sending on battery | Different LED supply |
+| **R2** is 37 Ω, not a standard E24 value, in size 0603 (typically 100 mW) | Enough for sending (about 43 mW average), but overloaded if the LED stayed on (322 mW) | 39 Ω, rated for at least 0.5 W |
+| **IR LED** runs from the 5 V pin | On module V2 and V2.1 that pin is only supplied by USB, so no sending on battery | Different LED supply |
 
-About the capacitor: the [TSOP38238 data sheet](https://www.vishay.com/docs/82491/tsop382.pdf) recommends one but gives no value. Data sheets of related Vishay receivers give [more than 0.1 µF](https://ece-classes.usc.edu/ee459/library/datasheets/tsop322.pdf) or [4.7 µF with 100 Ω](https://webpages.charlotte.edu/~jmconrad/ECGR6090-2004-01/labs/82006.pdf).
+About the capacitor: the [TSOP38238 data sheet](https://www.vishay.com/docs/82491/tsop382.pdf) recommends one if there is noise on the supply, but gives no value. Data sheets of related Vishay receivers give [more than 0.1 µF](https://ece-classes.usc.edu/ee459/library/datasheets/tsop322.pdf) or [4.7 µF with 100 Ω](https://webpages.charlotte.edu/~jmconrad/ECGR6090-2004-01/labs/82006.pdf).
 
 ### Firmware
 
-- **Learning:** Repeat codes (button held down) and signals that are too long for the buffer are stored as if they were valid.
-- **RC5 and RC6:** The toggle bit never changes, so a device can mistake a second press for a held button. RC5X is sent with 38 kHz instead of 36 kHz.
-- **Storage:** The display says "Gespeichert!" (saved) even if writing to flash failed.
+- **Learning:** NEC repeat codes (button held down) and signals that are too long for the buffer are stored as if they were valid.
+- **RC5 and RC6:** The toggle bit never changes, so a device can mistake a second press for a held button.
+- **Carrier:** Signals sent as raw timing always use 38 kHz (Panasonic 37 kHz), even if the original uses another frequency, for example RC5X with 36 kHz.
+- **Storage:** The display says "Gespeichert!" (saved) even if writing to flash failed. By calculation, 20 very long signals do not fit into the storage area.
 - **Menu:** It waits without a time limit until the select button is released. Together with the button error it freezes.
-- **Clean-up:** If a signal has more than 24 different pulse lengths, the longest ones are averaged into one wrong value.
+- **Clean-up:** If a signal has more than 24 groups of pulse lengths, all longer ones are averaged into one wrong value. This is unlikely with normal remotes.
 
 ### What I learned
 

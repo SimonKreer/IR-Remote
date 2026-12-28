@@ -19,7 +19,7 @@ Case A: 3.45 V / 37 Ω = 93 mA
 Case B: 3.45 V / 76 Ω = 45 mA
 ```
 
-With tolerances:
+With tolerances (the supply range is assumed):
 
 | | Supply | V_F | V_CE(sat) | Case A | Case B |
 |---|---|---|---|---:|---:|
@@ -47,22 +47,22 @@ The data sheet gives a gain of at least 100 at 150 mA and V_CE = 10 V. In satura
 
 ## Power
 
-"While on" is the value during a single carrier pulse. The average is what heats the parts. Example: one NEC frame has 9 ms + 33 × 0.5625 ms = 27.6 ms of bursts in 67.5 ms, and the library sends NEC with a carrier duty cycle of 33 %:
+"While on" is the value during a single carrier pulse. The average is what heats the parts. Example: one NEC frame has 9 ms + 33 × 0.5625 ms = 27.6 ms of bursts in 68.1 ms, and the library sends NEC with a carrier duty cycle of 33 %:
 
 ```
-average = while on × 0.33 × 27.6 / 67.5 = while on × 0.136
+average = while on × 0.33 × 27.6 / 68.1 = while on × 0.134
 ```
 
 | | Case A | Case B |
 |---|---:|---:|
 | R2 while on | 322 mW | 157 mW |
-| R2 average during the 9 ms start burst | 107 mW | 52 mW |
-| R2 average over one NEC frame | 44 mW | 21 mW |
-| R2 average, same frame sent as raw timing (50 % duty cycle) | 66 mW | 32 mW |
+| R2 average during the 9 ms start burst | 106 mW | 52 mW |
+| R2 average over one NEC frame | 43 mW | 21 mW |
+| R2 average, same frame sent as raw timing (50 % duty cycle) | 65 mW | 32 mW |
 | LED while on | 126 mW | 61 mW |
 | Transistor while on | 19 mW | 9 mW |
 
-R2 has size 0603, typically rated for 100 mW. That is enough for sending, but not if the LED stayed on (322 mW in case A). The LED (limit 160 mW at 25 °C) would survive that. The transistor (limit 625 mW) needs no heat sink.
+R2 has size 0603, typically rated for 100 mW. That is enough for sending, but not if the LED stayed on (322 mW in case A). With typical values the LED itself would stay within its limits (160 mW and 100 mA at 25 °C), with high tolerances it would exceed 100 mA. The transistor (limit 625 mW) needs no heat sink.
 
 ## Estimated range
 
