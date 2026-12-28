@@ -14,6 +14,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Known issues of board V1.0 and lessons learned
 - PC tests for signal clean-up, storage format, capture check and buttons
 - Warning at start-up if a button reads "pressed" permanently
+- Instructions for the test on the device
 - Build option `HELTEC_VEXT_ON` for the display supply of module V2/V2.1
 
 ### Fixed
@@ -28,7 +29,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - Raw timing is only stored if the protocol cannot be sent from its value
-- New storage format with checksum. Signals from older firmware must be learned again
+- New storage format with checksum. Data of all older firmware versions is deleted at the first start, signals must be learned again
+- Fixed versions of the platform and libraries
 - Firmware version now follows this changelog: 0.2.0-dev instead of "v2.1"
 
 ### Not tested yet

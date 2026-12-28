@@ -91,6 +91,18 @@ These errors were made before the board was ordered. On the finished board I cou
 - **Think about the supply early.** The 5 V pin does not work on battery.
 - **Handle error cases in the code:** failed writes, incomplete signals, stuck buttons.
 
+## Open Work
+
+Everything left is work on the device:
+
+- [ ] **Test the current firmware on the device**, about 10 minutes: [Device_Test.md](docs/Device_Test.md)
+- [ ] During that test, record the module version, the values of R1 and R2 and which resistor was replaced
+
+Optional, not started:
+
+- **Measurements:** LED current with an oscilloscope, and range with 20 tries per distance. Expected values are in [Calculations.md](hardware/schematic/Calculations.md). Never leave the LED on permanently, R2 would be overloaded.
+- **Board version 2:** the fixes from [Known Issues](#known-issues-and-lessons-learned), test points, and a decision about battery operation.
+
 ## Documentation
 
 | Document | Content |
@@ -98,6 +110,7 @@ These errors were made before the board was ordered. On the finished board I cou
 | [Technical foundations](docs/Technical_Foundations_Universal_IR_Remote.md) | IR signals, transmitter, receiver, power supply |
 | [Circuit calculations](hardware/schematic/Calculations.md) | LED current, transistor, power, estimated range |
 | [Developer guide](docs/README_DEVELOPMENT.md) | Setup, pins, troubleshooting |
+| [Device test](docs/Device_Test.md) | Steps and results of the firmware test on the device (not done yet) |
 | [Schematic files](hardware/schematic/README.md) and [PCB files](hardware/pcb/README.md) | PDF, Gerber, STEP |
 | [Component list](hardware/Component_List.xlsx) | All parts, supplier numbers except for resistors and module |
 | [Changelog](docs/CHANGELOG.md) | Version history |
