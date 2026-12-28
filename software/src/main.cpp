@@ -275,8 +275,8 @@ void storage_load() {
             Serial.printf("[Storage] Geraet %u nicht lesbar.\n", d + 1);
             continue;
         }
-        // Firmware before 0.2.0 used about ten keys per command. Free that space.
-        if (prefs.isKey("c0_empty")) prefs.clear();
+        // Firmware before 0.2.0 used other keys and always wrote "used". Free that space.
+        if (prefs.isKey("used")) prefs.clear();
 
         for (uint8_t c = 0; c < NUM_CMDS; c++) {
             char key[8];
