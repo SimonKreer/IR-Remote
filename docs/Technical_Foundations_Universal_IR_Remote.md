@@ -78,6 +78,6 @@ Interaction occurs through four mechanical **SMD buttons (U2–U5)**.
 
 - **Internal Pull-Ups:** The ESP32 has integrated pull-up resistors (typically about **45 kΩ**). They keep the pin high until the button connects it to ground. The input-only pins GPIO 34 to 39 do not have them.
 
-- **Error on board V1.0:** The buttons are connected to the wrong pins and always read "pressed". See [Known issues](../README.md#known-issues-and-lessons-learned).
+- **Error on board V1.0:** The design connects the buttons to the wrong pins, so built as drawn they would always read "pressed". On the built board this was repaired by resoldering. See [Known issues](../README.md#known-issues-and-lessons-learned).
 
 - **Menu Logic:** The firmware translates button presses into navigation commands on the OLED display, allowing users to select between "Learn" (sniffing) and "Send" (transmission) functions.

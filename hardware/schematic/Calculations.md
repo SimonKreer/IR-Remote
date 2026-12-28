@@ -4,7 +4,7 @@ All values are calculated, nothing here has been measured.
 
 ## Which resistors are fitted?
 
-The schematic and the component list say R1 = 470 Ω and R2 = 37 Ω. An older version of this documentation used 1.2 kΩ and 76 Ω. **The values have not been checked on the device**, so both cases are calculated.
+The schematic and the component list say R1 = 470 Ω and R2 = 37 Ω. An older version of this documentation used 1.2 kΩ and 76 Ω. One wrongly delivered resistor was replaced during assembly. The values fitted now **have not been measured**, so both cases are calculated.
 
 ## LED current
 
@@ -78,7 +78,9 @@ distance = sqrt(I_e / E_min)
 | Range, typical LED and typical receiver | 24 m | 17 m |
 | Range, weakest LED and least sensitive receiver | 12 m | 9 m |
 
-This applies in the dark and straight ahead. At ±17° the intensity is half, which gives about 70 % of the range. Halving the current also costs only about 30 % of the range.
+The built remote was used from about 20 m away, which fits these values but was not a logged measurement.
+
+The estimate applies in the dark and straight ahead. At ±17° the intensity is half, which gives about 70 % of the range. Halving the current also costs only about 30 % of the range.
 
 ## Receiver supply
 

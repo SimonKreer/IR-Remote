@@ -15,7 +15,7 @@ Gerber files for PCB manufacturing
 - Format: Gerber RS-274X
 - Copper, solder mask, paste, silkscreen, outline and drill files
 - `FlyingProbeTesting.json` contains the netlist
-- Board V1.0 has [known issues](../../README.md#known-issues-and-lessons-learned). Read them before ordering this version
+- Board V1.0 has [known issues](../../README.md#known-issues-and-lessons-learned). The buttons need rewiring by hand. Read the issues before ordering this version
 
 ### IR_Remote_Routing.pdf
 Routing diagram of the board
