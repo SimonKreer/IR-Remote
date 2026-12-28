@@ -6,6 +6,12 @@
 #include <U8g2lib.h>
 #include <Wire.h>
 
+#include "ir_logic.h"
+
+using irlogic::Command;
+
+#define FIRMWARE_VERSION "0.2.0-dev"
+
 #define PIN_IR_RECV     17
 #define PIN_IR_SEND     18
 
@@ -17,37 +23,24 @@
 #define PIN_OLED_SDA     4
 #define PIN_OLED_SCL    15
 #define PIN_OLED_RST    16
+#define PIN_VEXT_CTRL   21
 
 #define NUM_DEVICES      5
 #define NUM_CMDS         4
-#define IR_BUF_SIZE    300
-#define MAX_RAW_LEN    300
 #define IR_TIMEOUT_MS 15000
-#define DEBOUNCE_MS     20
-
-static const float   CLUSTER_RATIO_THRESH = 1.20f;
-static const float   GRID_SNAP_TOL        = 0.15f;
-static const uint8_t MAX_CLUSTERS         = 24;
-
-static uint8_t g_lastClusterCount = 0;
-
-struct IRCommand {
-    char          name[16];
-    bool          isEmpty;
-    bool          hasProtocol;
-    decode_type_t protocol;
-    uint64_t      value;
-    uint16_t      bits;
-    bool          hasRaw;
-    uint16_t      rawData[MAX_RAW_LEN];
-    uint16_t      rawLen;
-    uint16_t      frequency;
-};
 
 struct DeviceProfile {
-    char      name[16];
-    bool      isUsed;
-    IRCommand commands[NUM_CMDS];
+    char    name[16];
+    Command commands[NUM_CMDS];
+
+    bool isUsed() const {
+        for (const Command& c : commands) if (!c.isEmpty) return true;
+        return false;
+    }
+};
+
+enum class LearnResult : uint8_t {
+    Saved, Timeout, Aborted, Repeat, Overflow, StorageError
 };
 
 enum MenuLevel : uint8_t {
@@ -78,51 +71,36 @@ static bool          delConfirm = false;
 static const char* CMD_NAMES[NUM_CMDS] = {"Power", "Vol+", "Vol-", "OK"};
 
 struct BtnState {
-    uint8_t     pin;
-    ButtonEvent event;
-    bool        lastRaw;
-    bool        stable;
-    uint32_t    lastChange;
-    bool        handled;
+    uint8_t         pin;
+    ButtonEvent     event;
+    irlogic::Button button;
 };
 
 static BtnState btns[] = {
-    {PIN_BTN_UP,     BTN_UP,     true, true, 0, false},
-    {PIN_BTN_DOWN,   BTN_DOWN,   true, true, 0, false},
-    {PIN_BTN_BACK,   BTN_BACK,   true, true, 0, false},
-    {PIN_BTN_SELECT, BTN_SELECT, true, true, 0, false},
+    {PIN_BTN_UP,     BTN_UP,     {}},
+    {PIN_BTN_DOWN,   BTN_DOWN,   {}},
+    {PIN_BTN_BACK,   BTN_BACK,   {}},
+    {PIN_BTN_SELECT, BTN_SELECT, {}},
 };
 
-void buttons_init() {
+// Returns the number of buttons that read "pressed" at power-up.
+uint8_t buttons_init() {
+    uint8_t stuck = 0;
+    for (auto& b : btns) pinMode(b.pin, INPUT_PULLUP);
+    delay(5);
     for (auto& b : btns) {
-        pinMode(b.pin, INPUT_PULLUP);
-        b.lastRaw = b.stable = digitalRead(b.pin);
+        bool level = digitalRead(b.pin);
+        b.button.begin(level);
+        if (!level) stuck++;
     }
+    return stuck;
 }
 
 ButtonEvent buttons_read() {
     uint32_t now = millis();
-    for (auto& b : btns) {
-        bool raw = digitalRead(b.pin);
-        if (raw != b.lastRaw) { b.lastRaw = raw; b.lastChange = now; }
-
-        if ((now - b.lastChange) >= DEBOUNCE_MS && raw != b.stable) {
-            b.stable  = raw;
-            b.handled = false;
-        }
-        if (!b.stable && !b.handled) { b.handled = true; return b.event; }
-    }
+    for (auto& b : btns)
+        if (b.button.update(digitalRead(b.pin), now)) return b.event;
     return BTN_NONE;
-}
-
-void waitForSelectRelease() {
-    while (digitalRead(PIN_BTN_SELECT) == LOW) delay(10);
-    for (auto& b : btns) {
-        if (b.pin == PIN_BTN_SELECT) {
-            b.lastRaw = b.stable = true;
-            b.handled = true;
-        }
-    }
 }
 
 static void drawHeader(const char* title) {
@@ -140,8 +118,8 @@ void dispMain() {
     u8g2.setFont(u8g2_font_6x10_tf);
     for (uint8_t i = 0; i < NUM_DEVICES; i++) {
         char line[22];
-        snprintf(line, sizeof(line), "%u: %s", i + 1,
-                 profiles[i].isUsed ? profiles[i].name : "[Leer]");
+        snprintf(line, sizeof(line), "%u: %.15s", i + 1,
+                 profiles[i].isUsed() ? profiles[i].name : "[Leer]");
         u8g2.drawStr(8, 21 + i * 10, line);
     }
     u8g2.drawStr(0, 21 + selDevice * 10, ">");
@@ -167,7 +145,7 @@ void dispLearnSelect() {
     u8g2.setFont(u8g2_font_6x10_tf);
     for (uint8_t i = 0; i < NUM_CMDS; i++) {
         char line[22];
-        snprintf(line, sizeof(line), "%s%s", profiles[selDevice].commands[i].name,
+        snprintf(line, sizeof(line), "%s%s", CMD_NAMES[i],
                  profiles[selDevice].commands[i].isEmpty ? "" : " [OK]");
         u8g2.drawStr(8, 21 + i * 11, line);
     }
@@ -186,30 +164,42 @@ void dispLearnWait(const char* slotName) {
     u8g2.sendBuffer();
 }
 
-void dispLearnResult(bool ok, const char* slotName, bool aborted = false) {
-    u8g2.clearBuffer();
-    if (aborted) {
-        drawHeader(" Abgebrochen");
-        u8g2.setFont(u8g2_font_6x10_tf);
-        u8g2.drawStr(2, 36, "Lernmodus beendet.");
-    } else {
-        drawHeader(ok ? " Gespeichert!" : " Timeout!");
-        u8g2.setFont(u8g2_font_6x10_tf);
-        if (ok) {
-            char l[24]; snprintf(l, sizeof(l), "'%s' gelernt.", slotName);
-            u8g2.drawStr(2, 25, l);
-            char c[24];
-            if (g_lastClusterCount > 0)
-                snprintf(c, sizeof(c), "%u Cluster | bereinigt", g_lastClusterCount);
-            else
-                snprintf(c, sizeof(c), "Signal bereinigt.");
-            u8g2.drawStr(2, 39, c);
-            u8g2.drawStr(2, 53, "Gespeichert!");
-        } else {
-            u8g2.drawStr(2, 36, "Kein Signal.");
-            u8g2.drawStr(2, 50, "Bitte wiederholen.");
-        }
+void dispLearnResult(LearnResult result, const char* slotName) {
+    const char* title = " Nicht gelernt";
+    char        line1[24] = "";
+    const char* line2 = "Bitte wiederholen.";
+    switch (result) {
+        case LearnResult::Saved:
+            title = " Gespeichert!";
+            snprintf(line1, sizeof(line1), "'%s' gelernt.", slotName);
+            line2 = "";
+            break;
+        case LearnResult::Aborted:
+            title = " Abgebrochen";
+            snprintf(line1, sizeof(line1), "Lernmodus beendet.");
+            line2 = "";
+            break;
+        case LearnResult::Timeout:
+            snprintf(line1, sizeof(line1), "Kein Signal.");
+            break;
+        case LearnResult::Repeat:
+            snprintf(line1, sizeof(line1), "Nur Wiederholcode.");
+            line2 = "Taste neu druecken.";
+            break;
+        case LearnResult::Overflow:
+            snprintf(line1, sizeof(line1), "Signal zu lang.");
+            line2 = "Nicht unterstuetzt.";
+            break;
+        case LearnResult::StorageError:
+            snprintf(line1, sizeof(line1), "Speicherfehler.");
+            line2 = "Altes Signal bleibt.";
+            break;
     }
+    u8g2.clearBuffer();
+    drawHeader(title);
+    u8g2.setFont(u8g2_font_6x10_tf);
+    u8g2.drawStr(2, 36, line1);
+    u8g2.drawStr(2, 50, line2);
     u8g2.sendBuffer();
     delay(1500);
 }
@@ -224,7 +214,7 @@ void dispSendMode() {
         snprintf(line, sizeof(line), "%s",
                  profiles[selDevice].commands[i].isEmpty
                      ? "(leer)"
-                     : profiles[selDevice].commands[i].name);
+                     : CMD_NAMES[i]);
         u8g2.drawStr(8, 21 + i * 11, line);
     }
     u8g2.drawStr(0, 21 + selSlot * 11, ">");
@@ -263,279 +253,167 @@ void dispDeleteConfirm() {
     u8g2.sendBuffer();
 }
 
-static uint8_t ir_clean_signal(IRCommand& cmd) {
-    if (!cmd.hasRaw || cmd.rawLen < 3) return 0;
+// ---------------------------------------------------------------- storage
+// One namespace per device, one key per command. The format is in ir_logic.h.
+static uint8_t blob[irlogic::kMaxBlob];
 
-    const uint16_t n = cmd.rawLen;
+static bool storage_open(uint8_t d, bool readOnly) {
+    char ns[12];
+    snprintf(ns, sizeof(ns), "ir_dev_%u", d);
+    return prefs.begin(ns, readOnly);
+}
 
-    uint16_t sorted[MAX_RAW_LEN];
-    memcpy(sorted, cmd.rawData, n * sizeof(uint16_t));
-
-    for (uint16_t i = 1; i < n; i++) {
-        uint16_t key = sorted[i];
-        int16_t  j   = (int16_t)i - 1;
-        while (j >= 0 && sorted[j] > key) { sorted[j + 1] = sorted[j]; j--; }
-        sorted[j + 1] = key;
-    }
-
-    struct Cluster {
-        uint32_t sum;
-        uint16_t count;
-        uint16_t low;
-        uint16_t high;
-        uint16_t mean;
-    };
-
-    Cluster cl[MAX_CLUSTERS];
-    uint8_t numCl = 0;
-
-    uint16_t firstVal = sorted[0] ? sorted[0] : 1;
-    cl[0] = { firstVal, 1, firstVal, firstVal, 0 };
-    numCl = 1;
-
-    for (uint16_t i = 1; i < n; i++) {
-        uint16_t prev = sorted[i - 1] ? sorted[i - 1] : 1;
-        float    ratio = (float)sorted[i] / (float)prev;
-
-        if (ratio > CLUSTER_RATIO_THRESH && numCl < MAX_CLUSTERS) {
-            cl[numCl - 1].mean = (uint16_t)(cl[numCl - 1].sum / cl[numCl - 1].count);
-            cl[numCl] = { sorted[i], 1, sorted[i], sorted[i], 0 };
-            numCl++;
-        } else {
-            cl[numCl - 1].sum  += sorted[i];
-            cl[numCl - 1].count++;
-            cl[numCl - 1].high  = sorted[i];
-        }
-    }
-    cl[numCl - 1].mean = (uint16_t)(cl[numCl - 1].sum / cl[numCl - 1].count);
-
-    Serial.printf("[IR-Filter] %u Messwerte → %u Cluster erkannt:\n", n, numCl);
-    for (uint8_t c = 0; c < numCl; c++) {
-        float jitter = (cl[c].mean > 0)
-                       ? 50.0f * (float)(cl[c].high - cl[c].low) / (float)cl[c].mean
-                       : 0.0f;
-        Serial.printf("  [%u] Mittel=%5u µs | n=%-3u | Bereich=[%u…%u] | Jitter±%.1f%%\n",
-                      c, cl[c].mean, cl[c].count, cl[c].low, cl[c].high, jitter);
-    }
-
-    for (uint16_t i = 0; i < n; i++) {
-        uint16_t val   = cmd.rawData[i];
-        uint16_t best  = val;
-        uint32_t bestD = 0xFFFFFFFFUL;
-        for (uint8_t c = 0; c < numCl; c++) {
-            uint32_t d = (val >= cl[c].mean) ? (val - cl[c].mean) : (cl[c].mean - val);
-            if (d < bestD) { bestD = d; best = cl[c].mean; }
-        }
-        cmd.rawData[i] = best;
-    }
-
-    uint16_t baseUnit = cl[0].mean;
-    bool     canSnap  = (baseUnit >= 50);
-
-    if (canSnap) {
-        for (uint8_t c = 1; c < numCl && canSnap; c++) {
-            float ratio = (float)cl[c].mean / (float)baseUnit;
-            float mult  = roundf(ratio);
-            if (mult < 1.0f) mult = 1.0f;
-            if (fabsf(ratio - mult) > GRID_SNAP_TOL) canSnap = false;
-        }
-    }
-
-    if (canSnap) {
-        Serial.printf("[IR-Filter] Grid-Snap: Einheit = %u µs – alle Werte normiert.\n", baseUnit);
-        for (uint16_t i = 0; i < n; i++) {
-            float    ratio   = (float)cmd.rawData[i] / (float)baseUnit;
-            uint16_t mult    = (uint16_t)(ratio + 0.5f);
-            if (mult < 1)    mult = 1;
-            uint32_t snapped = (uint32_t)mult * (uint32_t)baseUnit;
-            cmd.rawData[i]   = (snapped > 0xFFFF) ? 0xFFFF : (uint16_t)snapped;
-        }
-    } else {
-        Serial.println(F("[IR-Filter] Grid-Snap: kein reguläres Raster erkannt – Cluster-Mittelwerte verwendet."));
-    }
-
-    g_lastClusterCount = numCl;
-    return numCl;
+static void storage_key(uint8_t c, char (&key)[8]) {
+    snprintf(key, sizeof(key), "cmd%u", c);
 }
 
 void storage_load() {
-    char ns[12];
     for (uint8_t d = 0; d < NUM_DEVICES; d++) {
-        snprintf(ns, sizeof(ns), "ir_dev_%u", d);
-        if (!prefs.begin(ns, true)) {
-            Serial.printf("[Storage] '%s' noch nicht angelegt (Erststart OK).\n", ns);
-            memset(&profiles[d], 0, sizeof(DeviceProfile));
-            snprintf(profiles[d].name, sizeof(profiles[d].name), "Geraet %u", d + 1);
-            for (uint8_t c = 0; c < NUM_CMDS; c++) {
-                profiles[d].commands[c].isEmpty = true;
-                strncpy(profiles[d].commands[c].name, CMD_NAMES[c], 16);
-            }
+        snprintf(profiles[d].name, sizeof(profiles[d].name), "Geraet %u", d + 1);
+        for (Command& cmd : profiles[d].commands) irlogic::clearCommand(cmd);
+        if (!storage_open(d, false)) {
+            Serial.printf("[Storage] Geraet %u nicht lesbar.\n", d + 1);
             continue;
         }
-        prefs.getString("name", profiles[d].name, sizeof(profiles[d].name));
-        profiles[d].isUsed = prefs.getBool("used", false);
+        // Firmware before 0.2.0 used about ten keys per command. Free that space.
+        if (prefs.isKey("c0_empty")) prefs.clear();
 
         for (uint8_t c = 0; c < NUM_CMDS; c++) {
-            IRCommand& cmd = profiles[d].commands[c];
-            char key[14];
-
-            snprintf(key, sizeof(key), "c%u_empty", c);  cmd.isEmpty = prefs.getBool(key, true);
-            snprintf(key, sizeof(key), "c%u_name", c);   prefs.getString(key, cmd.name, sizeof(cmd.name));
-            if (!strlen(cmd.name)) strncpy(cmd.name, CMD_NAMES[c], 16);
-
-            snprintf(key, sizeof(key), "c%u_freq", c);   cmd.frequency = prefs.getUShort(key, 38);
-            snprintf(key, sizeof(key), "c%u_hprot", c);  cmd.hasProtocol = prefs.getBool(key, false);
-            if (cmd.hasProtocol) {
-                snprintf(key, sizeof(key), "c%u_prot", c); cmd.protocol = (decode_type_t)prefs.getUInt(key, UNKNOWN);
-                snprintf(key, sizeof(key), "c%u_val", c);  cmd.value = prefs.getULong64(key, 0);
-                snprintf(key, sizeof(key), "c%u_bits", c); cmd.bits = prefs.getUShort(key, 0);
-            }
-
-            snprintf(key, sizeof(key), "c%u_hraw", c);   cmd.hasRaw = prefs.getBool(key, false);
-            if (cmd.hasRaw) {
-                snprintf(key, sizeof(key), "c%u_rlen", c); cmd.rawLen = prefs.getUShort(key, 0);
-                if (cmd.rawLen > MAX_RAW_LEN) cmd.rawLen = MAX_RAW_LEN;
-                snprintf(key, sizeof(key), "c%u_rdat", c); prefs.getBytes(key, cmd.rawData, cmd.rawLen * sizeof(uint16_t));
-            }
+            char key[8];
+            storage_key(c, key);
+            if (!prefs.isKey(key)) continue;
+            size_t n = prefs.getBytes(key, blob, sizeof(blob));
+            if (!irlogic::deserialize(blob, n, profiles[d].commands[c]))
+                Serial.printf("[Storage] Geraet %u, %s: Daten beschaedigt.\n", d + 1, CMD_NAMES[c]);
         }
         prefs.end();
     }
 }
 
-void storage_save(uint8_t d) {
-    char ns[12];
-    snprintf(ns, sizeof(ns), "ir_dev_%u", d);
-    if (!prefs.begin(ns, false)) return;
-
-    prefs.putString("name", profiles[d].name);
-    prefs.putBool("used", profiles[d].isUsed);
-
-    for (uint8_t c = 0; c < NUM_CMDS; c++) {
-        const IRCommand& cmd = profiles[d].commands[c];
-        char key[14];
-
-        snprintf(key, sizeof(key), "c%u_empty", c); prefs.putBool(key, cmd.isEmpty);
-        snprintf(key, sizeof(key), "c%u_name", c);  prefs.putString(key, cmd.name);
-        snprintf(key, sizeof(key), "c%u_freq", c);  prefs.putUShort(key, cmd.frequency);
-        snprintf(key, sizeof(key), "c%u_hprot", c); prefs.putBool(key, cmd.hasProtocol);
-        if (cmd.hasProtocol) {
-            snprintf(key, sizeof(key), "c%u_prot", c);  prefs.putUInt(key, cmd.protocol);
-            snprintf(key, sizeof(key), "c%u_val", c);   prefs.putULong64(key, cmd.value);
-            snprintf(key, sizeof(key), "c%u_bits", c);  prefs.putUShort(key, cmd.bits);
-        }
-        snprintf(key, sizeof(key), "c%u_hraw", c);  prefs.putBool(key, cmd.hasRaw);
-        if (cmd.hasRaw) {
-            snprintf(key, sizeof(key), "c%u_rlen", c);  prefs.putUShort(key, cmd.rawLen);
-            snprintf(key, sizeof(key), "c%u_rdat", c);  prefs.putBytes(key, cmd.rawData, cmd.rawLen * sizeof(uint16_t));
-        }
-    }
+bool storage_save(uint8_t d, uint8_t c, const Command& cmd) {
+    size_t n = irlogic::serialize(cmd, blob, sizeof(blob));
+    if (n == 0 || !storage_open(d, false)) return false;
+    char key[8];
+    storage_key(c, key);
+    bool ok = prefs.putBytes(key, blob, n) == n;
     prefs.end();
-    Serial.printf("[Storage] Geraet %u gespeichert.\n", d + 1);
+    Serial.printf("[Storage] Geraet %u, %s: %s\n", d + 1, CMD_NAMES[c], ok ? "gespeichert" : "FEHLER");
+    return ok;
 }
 
-void storage_delete(uint8_t d) {
-    char ns[12];
-    snprintf(ns, sizeof(ns), "ir_dev_%u", d);
-    if (prefs.begin(ns, false)) { prefs.clear(); prefs.end(); }
-    Serial.printf("[Storage] Geraet %u geloescht.\n", d + 1);
+bool storage_delete(uint8_t d) {
+    if (!storage_open(d, false)) return false;
+    bool ok = prefs.clear();
+    prefs.end();
+    Serial.printf("[Storage] Geraet %u: %s\n", d + 1, ok ? "geloescht" : "FEHLER");
+    return ok;
 }
 
-int ir_learn(IRCommand& cmd) {
-    Serial.printf("\n[IR] Lernmodus – warte %u s auf Signal...\n", IR_TIMEOUT_MS / 1000);
+// ---------------------------------------------------------------- infrared
+// These protocols are sent from their decoded value, all others as raw timing.
+static bool sendsFromValue(int16_t protocol) {
+    switch (protocol) {
+        case NEC: case SONY: case SAMSUNG: case RC5: case RC5X: case RC6: return true;
+        default: return false;
+    }
+}
+
+// The receiver removes the carrier, so its frequency cannot be measured.
+static uint16_t rawCarrierKHz(int16_t protocol) {
+    switch (protocol) {
+        case PANASONIC: return 37;  // 36.7 kHz
+        case RCMM:      return 36;
+        default:        return 38;
+    }
+}
+
+LearnResult ir_learn(uint8_t d, uint8_t c) {
+    static Command        cmd;  // about 600 bytes, not on the stack
+    static decode_results res;
+    LearnResult           failure = LearnResult::Timeout;
+
+    Serial.printf("\n[IR] Lernmodus: warte %u s auf Signal...\n", IR_TIMEOUT_MS / 1000);
     irRecv->resume();
+    const uint32_t start = millis();
 
-    decode_results res;
-    uint32_t deadline = millis() + IR_TIMEOUT_MS;
-
-    while (millis() < deadline) {
-        ButtonEvent ev = buttons_read();
-        if (ev == BTN_BACK) {
-            Serial.println(F("[IR] Lernmodus vom Benutzer abgebrochen."));
-            waitForSelectRelease();
-            return -1;
-        }
-
+    while (millis() - start < IR_TIMEOUT_MS) {
+        if (buttons_read() == BTN_BACK) { failure = LearnResult::Aborted; break; }
         if (!irRecv->decode(&res)) { delay(10); continue; }
 
-        if (res.decode_type == PANASONIC) {
-            cmd.hasProtocol = false;
-            cmd.frequency   = 37;
-        } else {
-            cmd.hasProtocol = (res.decode_type != UNKNOWN && res.decode_type != RAW);
-            cmd.frequency   = 38;
+        // rawbuf[0] is the gap before the signal
+        const uint16_t len = res.rawlen > 0 ? res.rawlen - 1 : 0;
+        const irlogic::Capture check = irlogic::checkCapture(len, res.overflow, res.repeat);
+        if (check != irlogic::Capture::Ok) {
+            if (check == irlogic::Capture::Overflow) { failure = LearnResult::Overflow; break; }
+            if (check == irlogic::Capture::Repeat) failure = LearnResult::Repeat;
+            irRecv->resume();  // keep listening
+            continue;
         }
 
+        irlogic::clearCommand(cmd);
+        cmd.isEmpty     = false;
+        cmd.protocol    = res.decode_type;
+        cmd.hasProtocol = sendsFromValue(cmd.protocol);
+        cmd.frequency   = rawCarrierKHz(cmd.protocol);
         if (cmd.hasProtocol) {
-            cmd.protocol = res.decode_type;
-            cmd.value    = res.value;
-            cmd.bits     = res.bits;
-        }
-
-        cmd.hasRaw = (res.rawlen > 1 && (res.rawlen - 1) <= MAX_RAW_LEN);
-        if (cmd.hasRaw) {
-            cmd.rawLen = res.rawlen - 1;
-            for (uint16_t i = 1; i < res.rawlen; i++) {
-                uint32_t calcMicroseconds = (uint32_t)res.rawbuf[i] * kRawTick;
-                cmd.rawData[i - 1] = (calcMicroseconds > 0xFFFF) ? 0xFFFF : (uint16_t)calcMicroseconds;
+            cmd.value = res.value;
+            cmd.bits  = res.bits;
+        } else {
+            cmd.rawLen = len;
+            for (uint16_t i = 0; i < len; i++) {
+                uint32_t us = (uint32_t)res.rawbuf[i + 1] * kRawTick;
+                cmd.raw[i]  = us > 0xFFFF ? 0xFFFF : (uint16_t)us;
             }
-
-            ir_clean_signal(cmd);
+            irlogic::CleanResult r = irlogic::cleanSignal(cmd.raw, cmd.rawLen);
+            Serial.printf("[IR] Bereinigung: %s, %u Laengen, Raster %s (%u us)\n",
+                          r.cleaned ? "ja" : "nein, Original behalten", r.levels,
+                          r.snapped ? "ja" : "nein", r.unit);
         }
+        irRecv->pause();
+        Serial.printf("[IR] Empfangen: %s, %u Bit, %u Zeiten\n",
+                      typeToString(res.decode_type).c_str(), res.bits, len);
 
-        cmd.isEmpty = false;
-
-        Serial.println(F("\n[IR] Signal empfangen & bereinigt!"));
-        irRecv->resume();
-        waitForSelectRelease();
-        return 1;
+        if (!storage_save(d, c, cmd)) return LearnResult::StorageError;
+        profiles[d].commands[c] = cmd;
+        return LearnResult::Saved;
     }
 
-    Serial.println(F("[IR] TIMEOUT – kein Signal empfangen."));
-    g_lastClusterCount = 0;
-    waitForSelectRelease();
-    return 0;
+    irRecv->pause();
+    return failure;
 }
 
-void ir_send(const IRCommand& cmd) {
+void ir_send(Command& cmd) {
     if (cmd.isEmpty) return;
 
-    if (cmd.hasProtocol) {
-        Serial.printf("[IR] Sende via Protokoll: %s | 0x%llX | %u Bit\n",
-                      typeToString(cmd.protocol).c_str(), cmd.value, cmd.bits);
-        switch (cmd.protocol) {
-            case NEC:     irSend->sendNEC(cmd.value, cmd.bits);     break;
-            case SONY:    irSend->sendSony(cmd.value, cmd.bits);    break;
-            case SAMSUNG: irSend->sendSAMSUNG(cmd.value, cmd.bits); break;
-            case RC5:     irSend->sendRC5(cmd.value, cmd.bits);     break;
-            case RC6:     irSend->sendRC6(cmd.value, cmd.bits);     break;
-            default:
-                if (cmd.hasRaw) {
-                    uint16_t f = cmd.frequency ? cmd.frequency : 38;
-                    irSend->sendRaw(cmd.rawData, cmd.rawLen, f);
-                }
-                break;
-        }
-    } else if (cmd.hasRaw) {
-        uint16_t f = cmd.frequency ? cmd.frequency : 38;
-        Serial.printf("[IR] Sende via RAW (%u Eintraege, %u kHz)\n", cmd.rawLen, f);
-        irSend->sendRaw(cmd.rawData, cmd.rawLen, f);
+    if (!cmd.hasProtocol) {
+        Serial.printf("[IR] Sende Rohdaten: %u Zeiten, %u kHz\n", cmd.rawLen, cmd.frequency);
+        irSend->sendRaw(cmd.raw, cmd.rawLen, cmd.frequency);
+        return;
+    }
+
+    Serial.printf("[IR] Sende %s, 0x%llX, %u Bit\n",
+                  typeToString((decode_type_t)cmd.protocol).c_str(), cmd.value, cmd.bits);
+    switch (cmd.protocol) {
+        case NEC:     irSend->sendNEC(cmd.value, cmd.bits);     break;
+        case SONY:    irSend->sendSony(cmd.value, cmd.bits);    break;
+        case SAMSUNG: irSend->sendSAMSUNG(cmd.value, cmd.bits); break;
+        // RC5 and RC6 flip one bit per key press. Without that, the receiving
+        // device takes a second press for a button that is still being held.
+        case RC5:
+        case RC5X:
+            cmd.value = irSend->toggleRC5(cmd.value);
+            irSend->sendRC5(cmd.value, cmd.bits);
+            break;
+        case RC6:
+            cmd.value = irSend->toggleRC6(cmd.value, cmd.bits);
+            irSend->sendRC6(cmd.value, cmd.bits);
+            break;
+        default: break;
     }
 }
 
 static uint8_t cycleUp(uint8_t v, uint8_t n)   { return v == 0 ? n - 1 : v - 1; }
 static uint8_t cycleDown(uint8_t v, uint8_t n) { return (v + 1) % n; }
-
-static void ensureProfile(uint8_t d) {
-    if (!profiles[d].isUsed) {
-        snprintf(profiles[d].name, sizeof(profiles[d].name), "Geraet %u", d + 1);
-        profiles[d].isUsed = true;
-        for (uint8_t c = 0; c < NUM_CMDS; c++) {
-            profiles[d].commands[c].isEmpty   = true;
-            profiles[d].commands[c].frequency = 38;
-            strncpy(profiles[d].commands[c].name, CMD_NAMES[c], 16);
-        }
-    }
-}
 
 void menu_update(ButtonEvent ev) {
     if (ev == BTN_NONE) return;
@@ -546,11 +424,9 @@ void menu_update(ButtonEvent ev) {
         if (ev == BTN_UP)     { selDevice = cycleUp(selDevice, NUM_DEVICES);   dispMain(); }
         if (ev == BTN_DOWN)   { selDevice = cycleDown(selDevice, NUM_DEVICES); dispMain(); }
         if (ev == BTN_SELECT) {
-            ensureProfile(selDevice);
             selAction = 0;
             menuLevel = MENU_ACTION;
             dispAction();
-            waitForSelectRelease();
         }
         break;
 
@@ -566,7 +442,6 @@ void menu_update(ButtonEvent ev) {
             } else {
                 delConfirm = false; menuLevel = MENU_DELETE_CONFIRM; dispDeleteConfirm();
             }
-            waitForSelectRelease();
         }
         break;
 
@@ -575,17 +450,11 @@ void menu_update(ButtonEvent ev) {
         if (ev == BTN_DOWN) { selSlot = cycleDown(selSlot, NUM_CMDS); dispLearnSelect(); }
         if (ev == BTN_BACK) { menuLevel = MENU_ACTION; dispAction(); }
         if (ev == BTN_SELECT) {
-            IRCommand& slot = profiles[selDevice].commands[selSlot];
             menuLevel = MENU_LEARN_WAIT;
-            dispLearnWait(slot.name);
-
-            int result = ir_learn(slot);
-            if (result == 1) storage_save(selDevice);
-
-            dispLearnResult(result == 1, slot.name, result == -1);
+            dispLearnWait(CMD_NAMES[selSlot]);
+            dispLearnResult(ir_learn(selDevice, selSlot), CMD_NAMES[selSlot]);
             menuLevel = MENU_LEARN_SELECT;
             dispLearnSelect();
-            waitForSelectRelease();
         }
         break;
 
@@ -596,12 +465,8 @@ void menu_update(ButtonEvent ev) {
         if (ev == BTN_SELECT) {
             if (!profiles[selDevice].commands[selSlot].isEmpty) {
                 ir_send(profiles[selDevice].commands[selSlot]);
-                dispSendFeedback(profiles[selDevice].commands[selSlot].name);
+                dispSendFeedback(CMD_NAMES[selSlot]);
                 dispSendMode();
-                waitForSelectRelease();
-                buttons_init();
-            } else {
-                waitForSelectRelease();
             }
         }
         break;
@@ -611,18 +476,10 @@ void menu_update(ButtonEvent ev) {
         if (ev == BTN_BACK)  { menuLevel = MENU_ACTION; dispAction(); }
         if (ev == BTN_SELECT) {
             if (delConfirm) {
-                storage_delete(selDevice);
-                memset(&profiles[selDevice], 0, sizeof(DeviceProfile));
-                snprintf(profiles[selDevice].name, sizeof(profiles[selDevice].name),
-                         "Geraet %u", selDevice + 1);
-                for (uint8_t c = 0; c < NUM_CMDS; c++) {
-                    profiles[selDevice].commands[c].isEmpty   = true;
-                    profiles[selDevice].commands[c].frequency = 38;
-                    strncpy(profiles[selDevice].commands[c].name, CMD_NAMES[c], 16);
-                }
+                if (storage_delete(selDevice))
+                    for (Command& cmd : profiles[selDevice].commands) irlogic::clearCommand(cmd);
             }
             menuLevel = MENU_MAIN; dispMain();
-            waitForSelectRelease();
         }
         break;
 
@@ -630,24 +487,45 @@ void menu_update(ButtonEvent ev) {
     }
 }
 
-void setup() {
-    Serial.begin(115200);
-    delay(300);
-    Serial.println(F("\n[Main] IR-Fernbedienung v2.1 startet..."));
-
-    u8g2.begin();
+static void dispStartup(const char* line) {
     u8g2.clearBuffer();
     u8g2.setFont(u8g2_font_6x10_tf);
     u8g2.drawStr(14, 25, "IR-Fernbedienung");
-    u8g2.drawStr(22, 38, "v2.1 – Clustering");
-    u8g2.drawStr(20, 51, "Initialisiert...");
+    u8g2.drawStr(14, 38, FIRMWARE_VERSION);
+    u8g2.drawStr(2, 55, line);
     u8g2.sendBuffer();
-    delay(1500);
+}
 
-    buttons_init();
+void setup() {
+    Serial.begin(115200);
+    delay(300);
+    Serial.println(F("\n[Main] IR-Fernbedienung " FIRMWARE_VERSION));
 
-    irRecv = new IRrecv(PIN_IR_RECV, IR_BUF_SIZE, 15, true);
+#ifdef HELTEC_VEXT_ON
+    // Module V2/V2.1: GPIO 21 low switches on Vext, which powers the display.
+    // Read the warning in platformio.ini first.
+    pinMode(PIN_VEXT_CTRL, OUTPUT);
+    digitalWrite(PIN_VEXT_CTRL, LOW);
+    delay(50);
+#endif
+
+    u8g2.begin();
+    uint8_t stuck = buttons_init();
+    if (stuck > 0) {
+        Serial.printf("[Main] %u Taster lesen dauerhaft LOW, siehe Known Issues im README\n", stuck);
+        char line[24];
+        snprintf(line, sizeof(line), "%u Taster klemmen!", stuck);
+        dispStartup(line);
+        delay(3000);
+    } else {
+        dispStartup("Initialisiert...");
+        delay(1000);
+    }
+
+    irRecv = new IRrecv(PIN_IR_RECV, irlogic::kMaxRawLen + 1, 15, true);
+    irRecv->setUnknownThreshold(irlogic::kMinRawLen);
     irRecv->enableIRIn();
+    irRecv->pause();  // only listen while learning
 
     irSend = new IRsend(PIN_IR_SEND);
     irSend->begin();

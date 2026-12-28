@@ -2,7 +2,7 @@
 
 ## 1. The Brain: Heltec ESP32 (U1)
 
-The **Heltec WiFi LoRa 32 (V2/V3)** serves as the central processing unit. It is based on the powerful ESP32 SoC (System-on-a-Chip).
+The **Heltec WiFi Kit 32 (HTIT-WB32)** serves as the central processing unit. It is based on the powerful ESP32 SoC (System-on-a-Chip).
 
 - **Processing Power:** With a dual-core processor and high clock frequencies, it enables precise capture and generation of microsecond-level pulses required for IR protocols.
 
@@ -14,11 +14,19 @@ The **Heltec WiFi LoRa 32 (V2/V3)** serves as the central processing unit. It is
 
 ## 2. Physical Basis: Infrared Communication
 
-Data transmission occurs wirelessly using light waves in the infrared range (~940 nm), just above the human-visible spectrum.
+Data transmission occurs wirelessly using light waves in the infrared range (~940 nm). The wavelength is longer than that of visible light.
 
-- **Modulation:** To prevent interference from sunlight or room lighting, signals are modulated with a **carrier frequency** (typically **38 kHz**). A "logical 1" is represented by modulated pulses, while "logical 0" is represented by gaps (absence of carrier).
+- **Modulation:** To prevent interference from sunlight or room lighting, signals are modulated with a **carrier frequency** (typically **38 kHz**). A signal therefore consists of bursts with carrier ("marks") and pauses without it ("spaces").
 
-- **Protocols:** The firmware distinguishes between **protocol-based data** (e.g., NEC or Sony standards) and **RAW data**, where only the time intervals between pulses are recorded.
+- **Coding:** A mark is not simply a 1 and a space not simply a 0. The information is in the lengths or in the order:
+
+  | Protocol | Carrier | 0 | 1 |
+  |---|---|---|---|
+  | NEC (space length) | 38 kHz | 562 µs mark, 562 µs space | 562 µs mark, 1687 µs space |
+  | Sony (mark length) | 40 kHz | 600 µs mark, 600 µs space | 1200 µs mark, 600 µs space |
+  | RC5 (order) | 36 kHz | 889 µs mark, then 889 µs space | 889 µs space, then 889 µs mark |
+
+- **Protocols:** The firmware distinguishes between **protocol-based data** (e.g., NEC or Sony standards) and **RAW data**, where the lengths of all marks and spaces are recorded.
 
 ---
 
@@ -28,11 +36,11 @@ The transmission stage converts electrical signals from the microcontroller into
 
 ### IR Transmitter LED (IR1 - TSAL6200)
 
-This high-performance LED is optimized for maximum emission in the 940 nm range. Since transmission range is directly dependent on the current, the diode operates near its specification limits.
+This high-performance LED is optimized for maximum emission in the 940 nm range. The range grows with the square root of the current: twice the current gives about 1.4 times the range. With the schematic values the current is about 93 mA while on. The data sheet allows 100 mA continuous and 200 mA in short pulses.
 
 ### Switching Transistor (Q1 - 2N2222A)
 
-Since ESP32 GPIO pins cannot supply sufficient current (45–100 mA required) for extended range, the **2N2222A NPN transistor** acts as an electronic switch.
+Since ESP32 GPIO pins cannot supply sufficient current (about 93 mA with the schematic values) for extended range, the **2N2222A NPN transistor** acts as an electronic switch.
 
 - **Operation:** Minimal current at the base pin (controlled by ESP32) switches the collector-emitter path through, closing the main current circuit of the LED.
 
@@ -44,11 +52,11 @@ Since ESP32 GPIO pins cannot supply sufficient current (45–100 mA required) fo
 
 The **TSOP38238 (LED1)** is a specialized receiver for modulated infrared signals.
 
-- **Internal Signal Processing:** The component contains a photodiode, amplifier, and bandpass filter. The filter eliminates all signals not matching the carrier frequency, providing excellent immunity to ambient light and electrical noise.
+- **Internal Signal Processing:** The component contains a photodiode, amplifier, and bandpass filter. The filter weakens signals away from 38 kHz. At 36 or 40 kHz the receiver still works, but with a shorter range.
 
-- **Demodulation:** The sensor output provides a clean digital signal that can be read directly by the ESP32.
+- **Demodulation:** The sensor output provides a clean digital signal that can be read directly by the ESP32. It is low during a mark. The carrier is removed, so its frequency cannot be measured. For unknown signals the firmware assumes 38 kHz.
 
-- **Supply Filter (R6 & C2):** To minimize interference from other electronics, the receiver is stabilized via an **RC filter** (low-pass filter). This prevents power supply noise from affecting reception quality.
+- **Supply Filter (R6 & C2):** An **RC filter** was planned to keep supply noise away from the receiver. On board V1.0 the capacitor is on the wrong side of R6, so the filter does not work. See [Known issues](../README.md#known-issues-and-lessons-learned).
 
 ---
 
@@ -60,7 +68,7 @@ In a circuit where components like IR LEDs draw high pulse currents, power suppl
 
   - **Ceramic Capacitors (100 nF):** These suppress high-frequency noise generated by rapid digital switching.
 
-  - **Electrolytic or Larger Ceramic Capacitors (10 µF):** These serve as local energy reservoirs (buffers). They prevent system voltage from dropping during transmission operations, which would weaken the IR signal.
+  - **Larger Ceramic Capacitors (10 µF):** These serve as local energy reservoirs (buffers). They prevent system voltage from dropping during transmission operations, which would weaken the IR signal.
 
 ---
 
@@ -68,6 +76,8 @@ In a circuit where components like IR LEDs draw high pulse currents, power suppl
 
 Interaction occurs through four mechanical **SMD buttons (U2–U5)**.
 
-- **Internal Pull-Ups/Pull-Downs:** The ESP32 has integrated resistors (typically **30 kΩ to 80 kΩ**) on nearly all GPIO pins.
+- **Internal Pull-Ups:** The ESP32 has integrated pull-up resistors (typically about **45 kΩ**). They keep the pin high until the button connects it to ground. The input-only pins GPIO 34 to 39 do not have them.
+
+- **Error on board V1.0:** The design connects the buttons to the wrong pins, so built as drawn they would always read "pressed". On the built board this was repaired by resoldering. See [Known issues](../README.md#known-issues-and-lessons-learned).
 
 - **Menu Logic:** The firmware translates button presses into navigation commands on the OLED display, allowing users to select between "Learn" (sniffing) and "Send" (transmission) functions.

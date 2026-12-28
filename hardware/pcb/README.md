@@ -13,19 +13,19 @@ STEP 3D model of the PCB design
 ### IR_Remote_Gerber.zip
 Gerber files for PCB manufacturing
 - Format: Gerber RS-274X
-- Contains all layers (copper, masks, assembly)
-- Ready to send to PCB manufacturer
+- Copper, solder mask, paste, silkscreen, outline and drill files
+- `FlyingProbeTesting.json` contains the netlist
+- Board V1.0 has [known issues](../../README.md#known-issues-and-lessons-learned). The buttons need rewiring by hand. Read the issues before ordering this version
 
 ### IR_Remote_Routing.pdf
 Routing diagram of the board
 - Shows wiring on the board
-- Useful for checking signal integrity
 
 ## Assembly Notes
 
 1. **SMD vs. THT:** Check the component list for SMD or through-hole components
-2. **Thermal Management:** The transistor may get warm; consider a heat sink
-3. **ESD Protection:** Implement ESD protection measures during assembly
+2. **Heat:** The transistor converts about 19 mW while the LED is on and needs no heat sink
+3. **ESD:** Discharge yourself before touching the module and the receiver
 
 ## Next Steps
 
